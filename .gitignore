@@ -1,0 +1,11 @@
+# Ignore heavy dependencies
+node_modules/
+__pycache__/
+
+
+# Ignore Mac system files
+.DS_Store
+
+# 🚨 IGNORE ABANDONED GRAVEYARD FOLDERS 🚨
+nagar-rakshak-backend/
+nagar-rakshak-frontend/

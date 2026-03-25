@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nagar-Rakshak | Portal</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700;800&display=swap');
+        body { font-family: 'DM Sans', sans-serif; background-color: #0b1120; color: #fff; margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; }
+        
+        .portal-card {
+            transition: all 0.3s ease;
+        }
+        .portal-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 20px 40px rgba(0,0,0,0.4);
+        }
+    </style>
+</head>
+<body class="bg-[#0b1120] p-6">
+
+    <div class="max-w-4xl w-full mx-auto">
+        <div class="text-center mb-16">
+            <div class="inline-flex items-center justify-center w-20 h-20 rounded-2xl bg-gradient-to-br from-orange-500 to-red-600 shadow-xl shadow-red-500/20 text-4xl mb-6">
+                🛡️
+            </div>
+            <h1 class="text-5xl font-extrabold tracking-tight mb-4">Nagar-Rakshak Portal</h1>
+            <p class="text-xl text-slate-400">Select your role to view the unified civic-action platform simulation.</p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 relative z-10">
+            
+            <!-- Citizen Card -->
+            <a href="citizen.html" class="portal-card bg-[#111827] border border-[#1e293b] rounded-3xl p-8 flex flex-col items-center text-center group">
+                <div class="w-16 h-16 bg-blue-900/30 text-blue-500 rounded-full flex items-center justify-center text-3xl mb-6 group-hover:scale-110 group-hover:bg-blue-600 group-hover:text-white transition-all duration-300">
+                    👤
+                </div>
+                <h2 class="text-2xl font-bold mb-2">Citizen App</h2>
+                <p class="text-sm text-slate-400 mb-6">Report hazards, track status in real-time, and get AI verification.</p>
+                <div class="mt-auto px-6 py-2 rounded-full border border-[#1e293b] text-sm font-medium group-hover:bg-blue-600 group-hover:border-blue-600 transition-colors">
+                    Launch App →
+                </div>
+            </a>
+
+            <!-- Official Dashboard Card -->
+            <a href="dashbord.html" class="portal-card bg-[#111827] border border-[#1e293b] rounded-3xl p-8 flex flex-col items-center text-center group">
+                <div class="w-16 h-16 bg-red-900/30 text-red-500 rounded-full flex items-center justify-center text-3xl mb-6 group-hover:scale-110 group-hover:bg-red-600 group-hover:text-white transition-all duration-300">
+                    🗺️
+                </div>
+                <h2 class="text-2xl font-bold mb-2">Official Dashboard</h2>
+                <p class="text-sm text-slate-400 mb-6">Monitor city-wide alerts, track SLA breaches, and manage workers on the map.</p>
+                <div class="mt-auto px-6 py-2 rounded-full border border-[#1e293b] text-sm font-medium group-hover:bg-red-600 group-hover:border-red-600 transition-colors">
+                    Open Dashboard →
+                </div>
+            </a>
+
+            <!-- Field Worker Card -->
+            <a href="worker.html" class="portal-card bg-[#111827] border border-[#1e293b] rounded-3xl p-8 flex flex-col items-center text-center group">
+                <div class="w-16 h-16 bg-orange-900/30 text-orange-500 rounded-full flex items-center justify-center text-3xl mb-6 group-hover:scale-110 group-hover:bg-orange-600 group-hover:text-white transition-all duration-300">
+                    👷
+                </div>
+                <h2 class="text-2xl font-bold mb-2">Field Worker</h2>
+                <p class="text-sm text-slate-400 mb-6">View pending tasks list, resolve issues, and provide proof via photo/voice.</p>
+                <div class="mt-auto px-6 py-2 rounded-full border border-[#1e293b] text-sm font-medium group-hover:bg-orange-600 group-hover:border-orange-600 transition-colors">
+                    Enter Terminal →
+                </div>
+            </a>
+
+        </div>
+        
+        <div class="mt-16 text-center text-slate-500 text-sm">
+            All 3 apps sync automatically using local storage.
+        </div>
+    </div>
+
+</body>
+</html>

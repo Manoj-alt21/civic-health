@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nagar-Rakshak | Command Center</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&display=swap');
+        body { font-family: 'DM Sans', sans-serif; background-color: #0f1117; color: #e2e8f0; margin: 0; overflow: hidden; }
+        
+        /* Map Customization */
+        .leaflet-layer, .leaflet-control-zoom-in, .leaflet-control-zoom-out, .leaflet-control-attribution {
+            filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%);
+        }
+        
+        .pulse-marker { position: relative; display: flex; justify-content: center; align-items: center; }
+        
+        .snap-avatar {
+            width: 46px; height: 46px; border-radius: 50%;
+            background-size: cover; background-position: center;
+            border: 3px solid #1a1d27;
+            box-shadow: 0 0 0 2px, 0 6px 12px rgba(0,0,0,0.6);
+            position: relative; z-index: 10; transition: all 0.2s ease;
+        }
+        .snap-avatar:hover { transform: scale(1.15) translateY(-2px); z-index: 1000 !important; }
+
+        .marker-breached .snap-avatar { box-shadow: 0 0 0 3px #ef4444, 0 6px 12px rgba(239,68,68,0.4); }
+        .marker-pending .snap-avatar { box-shadow: 0 0 0 3px #eab308, 0 6px 12px rgba(234,179,8,0.4); }
+        .marker-resolved .snap-avatar { box-shadow: 0 0 0 3px #22c55e, 0 6px 12px rgba(34,197,94,0.4); }
+        .marker-flagged .snap-avatar { box-shadow: 0 0 0 3px #f97316, 0 6px 12px rgba(249,115,22,0.4); }
+
+        .pulse-ring {
+            position: absolute; width: 65px; height: 65px; 
+            border-radius: 50%; z-index: 1; animation: pulse 1.5s infinite ease-out;
+        }
+        .marker-breached .pulse-ring { background-color: rgba(239, 68, 68, 0.5); }
+        .marker-pending .pulse-ring { background-color: rgba(234, 179, 8, 0.4); }
+        .marker-flagged .pulse-ring { background-color: rgba(249, 115, 22, 0.5); }
+        .marker-resolved .pulse-ring { display: none; }
+
+        @keyframes pulse { 0% { transform: scale(0.6); opacity: 1; } 100% { transform: scale(1.8); opacity: 0; } }
+
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #1a1d27; }
+        ::-webkit-scrollbar-thumb { background: #3d4468; border-radius: 3px; }
+        
+        .list-item { transition: all 0.2s ease; cursor: pointer; }
+        .list-item:hover { background-color: #1e2235; border-left: 4px solid #3b82f6; }
+        .hard-hide { display: none !important; }
+    </style>
+</head>
+<body class="h-screen flex flex-col">
+
+    <header class="flex items-center justify-between px-6 h-14 bg-[#1a1d27] border-b border-[#2d3148] shrink-0">
+        <div class="flex items-center gap-3">
+            <a href="index.html" class="w-8 h-8 bg-[#2d3148] hover:bg-[#3d4468] rounded-md flex items-center justify-center text-sm transition text-white no-underline" title="Back to Home">🏠</a>
+            
+            <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-purple-500 to-indigo-600 flex items-center justify-center text-sm shadow-lg">🧠</div>
+            <span class="font-bold text-lg tracking-tight">Nagar-Rakshak Epidemic AI</span>
+            <span class="text-xs px-2.5 py-1 rounded-full bg-[#2d3148] text-slate-400 border border-[#3d4468]">LCMO Node</span>
+        </div>
+        
+        <div class="flex items-center gap-2 bg-[#0f1117] p-1 rounded-lg border border-[#2d3148]">
+            <button onclick="switchTab('map-view')" id="tab-map" class="px-4 py-1.5 rounded text-xs font-bold bg-blue-600 text-white transition">📍 Live Map</button>
+            <button onclick="switchTab('ai-view')" id="tab-ai" class="px-4 py-1.5 rounded text-xs font-bold text-slate-400 hover:text-white transition">🧬 AI Outbreak Predictor</button>
+        </div>
+
+        <div class="flex items-center gap-4">
+            <span class="text-xs text-slate-400 flex items-center gap-1">
+                <div class="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div> Live Sync
+            </span>
+            <button onclick="refreshData()" class="px-3 py-1.5 rounded-md bg-[#2d3148] border border-[#3d4468] text-slate-400 text-xs hover:bg-[#3d4468] transition">↻ Refresh</button>
+        </div>
+    </header>
+
+    <div class="flex shrink-0 bg-[#2d3148] border-b border-[#2d3148] gap-[1px]">
+        <div class="flex-1 bg-[#1a1d27] p-3 flex items-center gap-4">
+            <span class="text-2xl font-bold text-slate-300" id="stat-total">0</span>
+            <span class="text-xs text-slate-400 uppercase tracking-wide">Total Reports</span>
+        </div>
+        <div class="flex-1 bg-[#1a1d27] p-3 flex items-center gap-4">
+            <span class="text-2xl font-bold text-yellow-500" id="stat-pending">0</span>
+            <span class="text-xs text-slate-400 uppercase tracking-wide">Pending</span>
+        </div>
+        <div class="flex-1 bg-[#1a1d27] p-3 flex items-center gap-4">
+            <span class="text-2xl font-bold text-red-500" id="stat-breached">0</span>
+            <span class="text-xs text-slate-400 uppercase tracking-wide">SLA Breached</span>
+        </div>
+        <div class="flex-1 bg-[#1a1d27] p-3 flex items-center gap-4">
+            <span class="text-2xl font-bold text-green-500" id="stat-resolved">0</span>
+            <span class="text-xs text-slate-400 uppercase tracking-wide">Verified Clean</span>
+        </div>
+        <div class="flex-1 bg-[#1a1d27] p-3 flex items-center gap-4">
+            <span class="text-2xl font-bold text-orange-500" id="stat-flagged">0</span>
+            <span class="text-xs text-slate-400 uppercase tracking-wide">Flagged Fake</span>
+        </div>
+    </div>
+
+    <div id="map-view" class="flex flex-1 overflow-hidden">
+        
+        <div class="w-[420px] flex flex-col border-r border-[#2d3148] bg-[#0f1117] shrink-0">
+            <div class="flex gap-2 p-3 border-b border-[#2d3148] shrink-0">
+                <button onclick="applyFilter('all')" id="btn-all" class="flex-1 py-1.5 rounded text-xs font-medium bg-blue-600 text-white transition">All</button>
+                <button onclick="applyFilter('pending')" id="btn-pending" class="flex-1 py-1.5 rounded text-xs font-medium bg-[#2d3148] text-slate-400 hover:bg-[#3d4468] transition">Pending</button>
+                <button onclick="applyFilter('breached')" id="btn-breached" class="flex-1 py-1.5 rounded text-xs font-medium bg-[#2d3148] text-slate-400 hover:bg-[#3d4468] transition">Breached</button>
+                <button onclick="applyFilter('resolved')" id="btn-resolved" class="flex-1 py-1.5 rounded text-xs font-medium bg-[#2d3148] text-slate-400 hover:bg-[#3d4468] transition">Resolved</button>
+                <button onclick="applyFilter('flagged')" id="btn-flagged" class="flex-1 py-1.5 rounded text-xs font-medium bg-[#2d3148] text-slate-400 hover:bg-[#3d4468] transition">Reported</button>
+            </div>
+            <div id="report-list" class="flex-1 overflow-y-auto"></div>
+        </div>
+
+        <div class="flex-1 relative">
+            <div id="report-overlay" class="hidden absolute top-4 right-4 z-[1000] w-[340px] bg-[#1a1d27]/95 backdrop-blur-md border border-[#2d3148] rounded-xl p-4 shadow-2xl">
+                <div class="flex justify-between items-start mb-2">
+                    <span id="overlay-id" class="text-xs font-mono text-slate-400">#REQ-000</span>
+                    <button onclick="closeOverlay()" class="text-slate-400 hover:text-white transition">✕</button>
+                </div>
+                
+                <div class="relative w-full h-40 mb-3 rounded-lg overflow-hidden border border-[#2d3148]">
+                    <img id="overlay-photo" src="" alt="Proof" class="w-full h-full object-cover" />
+                    <div id="overlay-photo-tag" class="absolute bottom-2 right-2 text-[10px] font-bold bg-black/70 px-2 py-1 rounded text-white backdrop-blur-sm">GPS VERIFIED</div>
+                </div>
+
+                <h3 id="overlay-title" class="text-sm font-bold text-white mb-1">Hazard Title</h3>
+                <p id="overlay-address" class="text-xs text-slate-400 mb-3 flex items-center gap-1">📍 Address Location</p>
+                
+                <div class="bg-[#0f1117] rounded-lg p-3 mb-3 border border-[#2d3148]">
+                    <p id="overlay-desc" class="text-xs text-slate-300 italic mb-2">"Description goes here..."</p>
+                    <div class="flex items-center gap-2 text-xs text-slate-400">
+                        <span id="overlay-reporter" class="bg-[#2d3148] px-2 py-0.5 rounded">👷 Worker</span>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2 mb-3">
+                    <div class="bg-red-900/20 border border-red-500/30 rounded p-2 text-center">
+                        <div class="text-[10px] text-red-400 uppercase tracking-wide">AI Outbreak Risk</div>
+                        <div id="overlay-risk" class="text-lg font-bold text-red-500">92%</div>
+                    </div>
+                    <div class="bg-purple-900/20 border border-purple-500/30 rounded p-2 text-center">
+                        <div class="text-[10px] text-purple-400 uppercase tracking-wide">Predicted Disease</div>
+                        <div id="overlay-disease" class="text-[15px] leading-tight mt-1 font-bold text-purple-400">Scanning...</div>
+                    </div>
+                </div>
+
+                <div id="overlay-sla" class="w-full text-center py-1.5 rounded text-xs font-bold bg-red-900/50 text-red-400 border border-red-800">
+                    ⚠ SLA BREACHED
+                </div>
+
+                <div id="overlay-rating-section" class="hard-hide mt-3 p-2 bg-[#0f1117] rounded-lg border border-[#2d3148] flex flex-col items-center justify-center">
+                    <span class="text-[10px] text-slate-500 uppercase tracking-widest font-bold mb-1">Citizen Feedback</span>
+                    <div id="overlay-rating-stars" class="text-xl tracking-widest text-slate-600">★★★★★</div>
+                    <span id="overlay-rating-text" class="text-xs text-slate-400 mt-1">Awaiting Rating</span>
+                </div>
+            </div>
+
+            <div id="map" class="w-full h-full z-[1]"></div>
+        </div>
+    </div>
+
+    <div id="ai-view" class="hard-hide flex-1 overflow-y-auto bg-[#0f1117] p-6">
+        <div class="max-w-6xl mx-auto space-y-6">
+            <div class="flex justify-between items-end">
+                <div>
+                    <h1 class="text-3xl font-bold text-white mb-1">Ward Outbreak Intelligence</h1>
+                    <p class="text-slate-400 text-sm">Fusing civic hazards, ASHA logs, and clinic data.</p>
+                </div>
+                <div class="bg-indigo-900/30 border border-indigo-500/50 p-3 rounded-lg flex items-center gap-4">
+                    <div class="w-3 h-3 bg-indigo-500 rounded-full animate-ping"></div>
+                    <div>
+                        <p class="text-[10px] text-indigo-400 font-bold uppercase tracking-wider">Concept Drift Compensator</p>
+                        <p class="text-xs text-white">Monsoon Weights Active (Synthetic MVD Trained)</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-6">
+                <div class="col-span-2 bg-[#1a1d27] border border-[#2d3148] rounded-xl p-5">
+                    <h3 class="text-white font-bold mb-4 flex items-center gap-2">📊 Real-Time Ward Risk Score (Ward 12)</h3>
+                    
+                    <div class="space-y-4">
+                        <div>
+                            <div class="flex justify-between text-xs mb-1"><span class="text-blue-400">Civic Complaints (Stagnant Water/Waste)</span><span class="text-white font-mono">Weight: 40%</span></div>
+                            <div class="w-full bg-[#0f1117] rounded-full h-2"><div class="bg-blue-500 h-2 rounded-full" style="width: 85%"></div></div>
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs mb-1"><span class="text-pink-400">ASHA Worker Symptom Logs (Fever/Rash)</span><span class="text-white font-mono">Weight: 40%</span></div>
+                            <div class="w-full bg-[#0f1117] rounded-full h-2"><div class="bg-pink-500 h-2 rounded-full" style="width: 60%"></div></div>
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs mb-1"><span class="text-emerald-400">Local Clinic Presumptive Data</span><span class="text-white font-mono">Weight: 20%</span></div>
+                            <div class="w-full bg-[#0f1117] rounded-full h-2"><div class="bg-emerald-500 h-2 rounded-full" style="width: 45%"></div></div>
+                        </div>
+                    </div>
+
+                    <div class="mt-6 p-4 bg-red-950/30 border border-red-900/50 rounded-lg flex justify-between items-center">
+                        <div>
+                            <p class="text-red-400 font-bold text-xl">82% DENGUE OUTBREAK RISK</p>
+                            <p class="text-xs text-slate-400">Prediction Window: 5-7 Days | Confidence: High</p>
+                        </div>
+                        <button onclick="generateIDSP()" class="px-4 py-2 bg-red-600 hover:bg-red-500 text-white font-bold rounded shadow-lg transition">
+                            Generate IDSP S/P Form
+                        </button>
+                    </div>
+                </div>
+
+                <div class="bg-[#1a1d27] border border-[#2d3148] rounded-xl p-5 flex flex-col">
+                    <h3 class="text-white font-bold mb-4">🔄 Feedback Loop Status</h3>
+                    <div class="flex-1 flex flex-col justify-center space-y-4">
+                        <div class="bg-green-900/20 border border-green-800 p-3 rounded text-center">
+                            <p class="text-[10px] text-green-500 uppercase tracking-widest font-bold">ASHA Accuracy Interface</p>
+                            <p class="text-2xl font-bold text-white mt-1">94% Match</p>
+                            <p class="text-[10px] text-slate-400 mt-1">Field symptom logs match AI predictions.</p>
+                        </div>
+                        <div class="bg-blue-900/20 border border-blue-800 p-3 rounded text-center">
+                            <p class="text-[10px] text-blue-500 uppercase tracking-widest font-bold">Public Dashboard Uptime</p>
+                            <p class="text-2xl font-bold text-white mt-1">Live in Citizen App</p>
+                            <p class="text-[10px] text-slate-400 mt-1">Fostering community trust & data flow.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="idsp-modal" class="hard-hide fixed inset-0 bg-black/80 backdrop-blur-sm z-[2000] flex justify-center items-center p-6">
+        <div class="bg-white text-black w-full max-w-2xl rounded-xl p-8 font-serif">
+            <div class="flex justify-between items-start border-b-2 border-black pb-4 mb-4">
+                <div>
+                    <h2 class="text-xl font-bold uppercase">Government of Uttar Pradesh</h2>
+                    <h3 class="text-md font-bold text-gray-700">IDSP Form S/P (Syndromic & Presumptive)</h3>
+                </div>
+                <div class="text-right">
+                    <p class="text-sm">Date: <span id="form-date"></span></p>
+                    <p class="text-sm">Reporting Unit: Nagar-Rakshak AI</p>
+                </div>
+            </div>
+            
+            <div class="space-y-4 text-sm">
+                <p><strong>To:</strong> Local Chief Medical Officer (LCMO), Lucknow District</p>
+                <p><strong>Subject:</strong> Plain-Language Outbreak Alert - Ward 12</p>
+                
+                <div class="bg-gray-100 p-4 border border-gray-300">
+                    <p><strong>AI Executive Summary:</strong> Based on the continuous fusion of 43 civic stagnant water complaints and 12 recent ASHA symptom logs reporting high fever and retro-orbital pain, the Nagar-Rakshak AI model predicts an <strong>82% probability of a Dengue cluster outbreak in Ward 12 within the next 5 to 7 days.</strong></p>
+                </div>
+
+                <table class="w-full border-collapse border border-gray-400 mt-4">
+                    <tr class="bg-gray-200">
+                        <th class="border border-gray-400 p-2 text-left">Syndrome / Disease</th>
+                        <th class="border border-gray-400 p-2">Presumptive Cases</th>
+                        <th class="border border-gray-400 p-2">Action Required</th>
+                    </tr>
+                    <tr>
+                        <td class="border border-gray-400 p-2">Acute Febrile Illness (Dengue)</td>
+                        <td class="border border-gray-400 p-2 text-center">12 (ASHA Logged)</td>
+                        <td class="border border-gray-400 p-2">Immediate vector control & fogging dispatch.</td>
+                    </tr>
+                </table>
+            </div>
+            <div class="mt-8 flex justify-end gap-3 font-sans">
+                <button onclick="document.getElementById('idsp-modal').classList.add('hard-hide')" class="px-4 py-2 border rounded hover:bg-gray-100">Dismiss</button>
+                <button class="px-4 py-2 bg-blue-600 text-white rounded shadow hover:bg-blue-700">Forward to WhatsApp (LCMO)</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        const defaultReports = [
+            { id: "UP-LKO-001", type: "Stagnant Water", lat: 26.8467, lng: 80.9462, status: "breached", reporter: "ASHA Worker - Sita", desc: "Large pool of water near primary school. Mosquito larvae visible.", sla_mins: -120, risk: "88%", disease: "Dengue / Malaria", address: "Gomti Nagar, Ward 4", photo: "https://picsum.photos/seed/water1/200/200" },
+            { id: "UP-LKO-002", type: "Broken Sewer Line", lat: 26.8500, lng: 80.9500, status: "pending", reporter: "Citizen via WhatsApp bot", desc: "Sewage mixing with drinking water line outside market.", sla_mins: 45, risk: "94%", disease: "Cholera", address: "Aminabad Market", photo: "https://picsum.photos/seed/sewer2/200/200" },
+            { id: "UP-LKO-003", type: "Open Garbage Dump", lat: 26.8400, lng: 80.9300, status: "resolved", reporter: "Safai Karamchari - Ram", desc: "Cleared 40kg of solid waste. Sprayed bleach.", sla_mins: 0, risk: "12%", disease: "Various Pathogens", address: "Alambagh Crossing", photo: "https://picsum.photos/seed/clean3/200/200" },
+            { id: "UP-LKO-004", type: "Dead Animal", lat: 26.8600, lng: 80.9600, status: "breached", reporter: "Citizen App", desc: "Stray dog carcass blocking drainage canal.", sla_mins: -400, risk: "65%", disease: "Rabies / Infection", address: "Indira Nagar Sector 14", photo: "https://picsum.photos/seed/dog4/200/200" }
+        ];
+
+        let map, markers = [], currentFilter = 'all', reports = [];
+
+        async function initMap() {
+            map = L.map('map', { zoomControl: false }).setView([26.8467, 80.9462], 13);
+            L.control.zoom({ position: 'bottomright' }).addTo(map);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+            await renderDashboard();
+        }
+
+        async function renderDashboard() {
+            try {
+                const res = await fetch('http://localhost:5000/api/reports');
+                reports = await res.json();
+                
+                reports.reverse();
+
+                if (reports.length === 0) {
+                    await fetch('http://localhost:5000/api/reports/seed', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ reports: defaultReports })
+                    });
+                    const res2 = await fetch('http://localhost:5000/api/reports');
+                    reports = await res2.json();
+                    reports.reverse();
+                }
+            } catch (err) {
+                console.error("Failed to fetch reports from backend", err);
+                reports = defaultReports;
+            }
+
+            document.getElementById('stat-total').innerText = reports.length;
+            document.getElementById('stat-pending').innerText = reports.filter(r => r.status === 'pending').length;
+            document.getElementById('stat-breached').innerText = reports.filter(r => r.status === 'breached' && !r.flagged_fake).length;
+            document.getElementById('stat-resolved').innerText = reports.filter(r => r.status === 'resolved' && !r.flagged_fake).length;
+            document.getElementById('stat-flagged').innerText = reports.filter(r => r.flagged_fake).length;
+
+            const listContainer = document.getElementById('report-list');
+            listContainer.innerHTML = '';
+            
+            markers.forEach(m => map.removeLayer(m.marker));
+            markers = [];
+
+            const filtered = currentFilter === 'all' ? reports : 
+                             currentFilter === 'flagged' ? reports.filter(r => r.flagged_fake) :
+                             reports.filter(r => r.status === currentFilter && !r.flagged_fake);
+
+            filtered.forEach(report => {
+                const isFlagged = report.flagged_fake;
+                const isBreached = report.status === 'breached' && !isFlagged;
+                const isResolved = report.status === 'resolved' && !isFlagged;
+                
+                let statusColor = isFlagged ? 'text-orange-400' : isBreached ? 'text-red-400' : isResolved ? 'text-green-400' : 'text-yellow-400';
+                let bgBorderColor = isFlagged ? 'border-orange-900 bg-orange-950/20' : isBreached ? 'border-red-900 bg-red-950/20' : isResolved ? 'border-green-900 bg-green-950/20' : 'border-[#2d3148] bg-[#1a1d27]';
+                let slaText = isFlagged ? `🚨 FLAGGED FAKE` : isBreached ? `⚠ Breached by ${Math.abs(report.sla_mins)}m` : isResolved ? `✓ Resolved` : `⏱ ${report.sla_mins}m remaining`;
+                let badgeStatus = isFlagged ? `FLAGGED` : report.status;
+
+                const item = document.createElement('div');
+                item.className = `list-item p-4 border-b border-[#2d3148] border-l-4 border-transparent flex gap-3`;
+                item.onclick = () => selectReport(report);
+                item.innerHTML = `
+                    <img src="${report.photo}" class="w-12 h-12 rounded object-cover border ${bgBorderColor}">
+                    <div class="flex-1 min-w-0">
+                        <div class="flex justify-between items-start mb-1">
+                            <span class="text-xs font-mono text-slate-400">#${report.id}</span>
+                            <span class="text-[10px] uppercase font-bold px-2 py-0.5 rounded ${bgBorderColor} ${statusColor}">${badgeStatus}</span>
+                        </div>
+                        <h4 class="text-sm font-bold text-white mb-1 truncate">${report.type}</h4>
+                        <div class="text-xs font-medium ${statusColor}">${slaText}</div>
+                    </div>
+                `;
+                listContainer.appendChild(item);
+
+                let markerStatus = isFlagged ? 'flagged' : report.status;
+                const iconHtml = `
+                    <div class="pulse-marker marker-${markerStatus}">
+                        <div class="pulse-ring"></div>
+                        <div class="snap-avatar" style="background-image: url('${report.photo}')"></div>
+                    </div>
+                `;
+                const customIcon = L.divIcon({ className: 'custom-div-icon', html: iconHtml, iconSize: [52, 52], iconAnchor: [26, 26] });
+                
+                const marker = L.marker([report.lat, report.lng], { icon: customIcon }).addTo(map);
+                marker.on('click', () => selectReport(report));
+                markers.push({ id: report.id, marker: marker });
+            });
+        }
+
+        function selectReport(report) {
+            map.flyTo([report.lat, report.lng], 16, { duration: 1.5 });
+            
+            document.getElementById('overlay-id').innerText = `#${report.id}`;
+            document.getElementById('overlay-photo').src = report.photo;
+            document.getElementById('overlay-title').innerText = report.type;
+            document.getElementById('overlay-address').innerText = `📍 ${report.address}`;
+            
+            // --- NEW WORKER LOG DISPLAY LOGIC ---
+            let displayText = report.transcript || report.desc || "Awaiting field worker update...";
+            
+            // Clean out the default text so it looks like an empty space ready for the Worker's translation
+            if (displayText === "Verified via Edge-AI.") {
+                displayText = report.status === 'resolved' ? "Hazard cleared." : "Awaiting worker voice log...";
+            }
+            
+            document.getElementById('overlay-desc').innerText = `"${displayText}"`;
+            document.getElementById('overlay-reporter').innerHTML = `👷 Worker Log (English Translation)`;
+            // ------------------------------------
+
+            document.getElementById('overlay-risk').innerText = report.risk || (Math.floor(Math.random() * 40) + 50) + "%";
+            
+            const defaultDiseases = ["Dengue", "Cholera", "Malaria", "Typhoid Risk"];
+            document.getElementById('overlay-disease').innerText = report.disease || defaultDiseases[Math.floor(Math.random() * defaultDiseases.length)];
+            
+            const slaEl = document.getElementById('overlay-sla');
+            const ratingSec = document.getElementById('overlay-rating-section');
+            
+            if (report.flagged_fake) {
+                slaEl.className = "w-full text-center py-1.5 rounded text-xs font-bold bg-orange-900/50 text-orange-400 border border-orange-800";
+                slaEl.innerText = `🚨 REPORTED FAKE BY CITIZEN`;
+                document.getElementById('overlay-photo-tag').innerText = "DISPUTED PROOF";
+                document.getElementById('overlay-photo-tag').className = "absolute bottom-2 right-2 text-[10px] font-bold bg-orange-600/90 px-2 py-1 rounded text-white backdrop-blur-sm";
+            } else if (report.status === 'breached') {
+                slaEl.className = "w-full text-center py-1.5 rounded text-xs font-bold bg-red-900/50 text-red-400 border border-red-800";
+                slaEl.innerText = `⚠ SLA BREACHED BY ${Math.abs(report.sla_mins)} MINS`;
+                document.getElementById('overlay-photo-tag').innerText = "UNVERIFIED";
+                document.getElementById('overlay-photo-tag').className = "absolute bottom-2 right-2 text-[10px] font-bold bg-red-600/90 px-2 py-1 rounded text-white backdrop-blur-sm";
+            } else if (report.status === 'resolved') {
+                slaEl.className = "w-full text-center py-1.5 rounded text-xs font-bold bg-green-900/50 text-green-400 border border-green-800";
+                slaEl.innerText = `✓ TASK VERIFIED & CLOSED`;
+                document.getElementById('overlay-photo-tag').innerText = "GPS MATCH: VERIFIED";
+                document.getElementById('overlay-photo-tag').className = "absolute bottom-2 right-2 text-[10px] font-bold bg-green-600/90 px-2 py-1 rounded text-white backdrop-blur-sm";
+            } else {
+                slaEl.className = "w-full text-center py-1.5 rounded text-xs font-bold bg-yellow-900/50 text-yellow-400 border border-yellow-800";
+                slaEl.innerText = `⏱ ${report.sla_mins} MINS TO RESOLVE`;
+                document.getElementById('overlay-photo-tag').innerText = "CITIZEN REPORT";
+                document.getElementById('overlay-photo-tag').className = "absolute bottom-2 right-2 text-[10px] font-bold bg-yellow-600/90 px-2 py-1 rounded text-black backdrop-blur-sm";
+            }
+
+            if (report.status === 'resolved' && !report.flagged_fake) {
+                ratingSec.classList.remove('hard-hide');
+                const starContainer = document.getElementById('overlay-rating-stars');
+                
+                if (report.rating) {
+                    let stars = '';
+                    for(let i=1; i<=5; i++) {
+                        stars += i <= report.rating ? '<span class="text-yellow-400">★</span>' : '<span class="text-slate-600">★</span>';
+                    }
+                    starContainer.innerHTML = stars;
+                    document.getElementById('overlay-rating-text').innerText = `${report.rating} out of 5 Stars`;
+                    document.getElementById('overlay-rating-text').className = "text-xs font-bold text-yellow-400 mt-1";
+                } else {
+                    starContainer.innerHTML = '<span class="text-slate-600">★★★★★</span>';
+                    document.getElementById('overlay-rating-text').innerText = "Awaiting Citizen Feedback";
+                    document.getElementById('overlay-rating-text').className = "text-xs text-slate-400 mt-1";
+                }
+            } else {
+                ratingSec.classList.add('hard-hide');
+            }
+
+            document.getElementById('report-overlay').classList.remove('hidden');
+        }
+
+        function closeOverlay() {
+            document.getElementById('report-overlay').classList.add('hidden');
+            map.setView([26.8467, 80.9462], 13);
+        }
+
+        async function applyFilter(status) {
+            currentFilter = status;
+            ['all', 'pending', 'breached', 'resolved', 'flagged'].forEach(s => {
+                const btn = document.getElementById(`btn-${s}`);
+                if (btn) {
+                    if (s === status) {
+                        btn.className = "flex-1 py-1.5 rounded text-xs font-medium bg-blue-600 text-white transition";
+                    } else {
+                        btn.className = "flex-1 py-1.5 rounded text-xs font-medium bg-[#2d3148] text-slate-400 hover:bg-[#3d4468] transition";
+                    }
+                }
+            });
+            closeOverlay();
+            await renderDashboard();
+        }
+
+        async function refreshData() {
+            const btn = document.querySelector('button[onclick="refreshData()"]');
+            btn.innerText = "Syncing...";
+            await renderDashboard();
+            setTimeout(() => { btn.innerText = "↻ Refresh"; }, 800);
+        }
+
+        function switchTab(tabId) {
+            document.getElementById('map-view').classList.add('hard-hide');
+            document.getElementById('ai-view').classList.add('hard-hide');
+            document.getElementById('tab-map').className = "px-4 py-1.5 rounded text-xs font-bold text-slate-400 hover:text-white transition bg-transparent";
+            document.getElementById('tab-ai').className = "px-4 py-1.5 rounded text-xs font-bold text-slate-400 hover:text-white transition bg-transparent";
+
+            document.getElementById(tabId).classList.remove('hard-hide');
+            
+            if(tabId === 'map-view') {
+                document.getElementById('tab-map').className = "px-4 py-1.5 rounded text-xs font-bold bg-blue-600 text-white transition";
+                setTimeout(() => { if(map) map.invalidateSize(); }, 100);
+            } else {
+                document.getElementById('tab-ai').className = "px-4 py-1.5 rounded text-xs font-bold bg-purple-600 text-white transition";
+            }
+        }
+
+        function generateIDSP() {
+            document.getElementById('form-date').innerText = new Date().toLocaleDateString();
+            document.getElementById('idsp-modal').classList.remove('hard-hide');
+        }
+
+        window.onload = initMap;
+    </script>
+</body>
+</html>
